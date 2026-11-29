@@ -22,7 +22,7 @@ class UserApi {
   ///
   /// Windows / Android客户端都会请求这里
   static const String baseUrl =
-      "https://baidu-pan.mtd.dpdns.org";
+      "https://bd-pan.mtd.dpdns.org";
 
 
     /// Dio请求实例
