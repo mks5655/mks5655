@@ -94,7 +94,7 @@ class _UserDetailPageState extends State<UserDetailPage> {
   int? _usedSize;
   int? _maxSize;
 
-  static const String _baseUrl = 'https://baidu-pan.mtd.dpdns.org';
+  static const String _baseUrl = 'https://bd-pan.mtd.dpdns.org';
 
   @override
   void initState() {

@@ -53,7 +53,7 @@ class DownloadController {
 
     // 请求后端接口获取当前目录下的子项
     final response = await dio.get(
-      "https://baidu-pan.mtd.dpdns.org/files/list",
+      "https://bd-pan.mtd.dpdns.org/files/list",
       queryParameters: {"path": folderPath},
     );
 

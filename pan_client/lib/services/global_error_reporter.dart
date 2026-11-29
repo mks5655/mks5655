@@ -12,7 +12,7 @@ class GlobalErrorReporter {
   GlobalErrorReporter._internal();
 
   String? _cardKey;
-  final String _apiUrl = 'https://baidu-pan.mtd.dpdns.org/api/app/error_log';
+  final String _apiUrl = 'https://bd-pan.mtd.dpdns.org/api/app/error_log';
 
   /// 用户登录成功后调用此接口更新凭证，后台异步刷盘（绝不阻塞登录跳转速度）
   Future<void> setAuthCredentials(String cardKey) async {

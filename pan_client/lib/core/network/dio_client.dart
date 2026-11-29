@@ -39,7 +39,7 @@ class DioClient {
 
         // 后端地址
         baseUrl:
-            "https://baidu-pan.mtd.dpdns.org",
+            "https://bd-pan.mtd.dpdns.org",
 
 
         // 连接超时

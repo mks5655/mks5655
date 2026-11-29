@@ -66,7 +66,7 @@ class _LoginPageState extends State<LoginPage> {
       // ========================== 新增 ==========================
       // 【关键修复】：登录成功后，立刻将最新卡密注入到下载引擎中，无需等待下次重启
       DownloadManager.instance.updateTrafficReporter(
-        serverUrl: "https://baidu-pan.mtd.dpdns.org",
+        serverUrl: "https://bd-pan.mtd.dpdns.org",
         cardCode: code,
       );
       // ==========================================================

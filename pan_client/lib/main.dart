@@ -154,13 +154,13 @@ void main(List<String> args) async {
         print("=== [main] 成功读取本地卡密，初始化流量统计服务 ===");
 
         final reporter = TrafficReporter(
-          serverUrl: "https://baidu-pan.mtd.dpdns.org",
+          serverUrl: "https://bd-pan.mtd.dpdns.org",
           cardCode: currentCardCode,
         );
         reporter.checkAndReport();
 
         DownloadManager.instance.updateTrafficReporter(
-          serverUrl: "https://baidu-pan.mtd.dpdns.org",
+          serverUrl: "https://bd-pan.mtd.dpdns.org",
           cardCode: currentCardCode,
         );
       } else {
