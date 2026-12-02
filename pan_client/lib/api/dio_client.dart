@@ -7,12 +7,20 @@ import 'package:dio/io.dart';
 import '../models/app_error_log.dart';
 import '../services/global_error_reporter.dart';
 
+import '../config/api_config.dart';
+
 /// 全局 Dio 客户端网络管理类
 ///
 /// 包含两个独立的 Dio 实例：
 /// 1. [apiDio]: 处理后端 API 请求，支持代理优先+直连回退，并进行强硬的根证书 TLS 校验防抓包。
 /// 2. [downloadDio]: 处理百度网盘直链下载，严格绑定本地代理，代理断开或节点不可用时触发安全熔断，绝不直连。
 class DioClient {
+  /// 全局唯一实例，确保登录切换后所有业务请求使用同一组 Dio。
+  static final DioClient _instance = DioClient._internal();
+
+  /// 保留 DioClient() 的原有调用方式，但始终返回全局唯一实例。
+  factory DioClient() => _instance;
+
   /// 本地百度直连代理服务的 IP 地址
   static const String proxyHost = '127.0.0.1';
 
@@ -102,6 +110,12 @@ bP6MvPJwNQzcmRk13NfIRmPVNnGuV/u3gm3c
 -----END CERTIFICATE-----
 ''';
 
+  /// 切换 API 后端后，更新现有 API Dio 的 baseUrl。
+  /// downloadDio 是百度网盘直链下载通道，不依赖 API 域名，因此不修改它。
+  void refreshBaseUrl() {
+    apiDio.options.baseUrl = ApiConfig.baseUrl;
+  }
+
   /// 辅助方法：参照 BaiduProxyService 的风格统一上报日志
   static void _reportException(
     String errorType,
@@ -118,7 +132,8 @@ bP6MvPJwNQzcmRk13NfIRmPVNnGuV/u3gm3c
     );
   }
 
-  DioClient() {
+  /// 私有构造函数：只允许通过 DioClient() 获取单例。
+  DioClient._internal() {
     // =========================================================================
     // 通道 1：后端 API (mtd.dpdns.org)
     // 策略：优先走本地代理，代理连不通（未启动/宕机）时自动透明回退到 DIRECT 直连。
@@ -126,7 +141,7 @@ bP6MvPJwNQzcmRk13NfIRmPVNnGuV/u3gm3c
     // =========================================================================
     apiDio = Dio(
       BaseOptions(
-        baseUrl: "https://bd-pan.mtd.dpdns.org",
+        baseUrl:  ApiConfig.baseUrl,
         connectTimeout: const Duration(seconds: 15),
         receiveTimeout: const Duration(seconds: 60),
         headers: {"Accept": "application/json"},

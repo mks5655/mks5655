@@ -15,6 +15,7 @@ import 'download/download_manager.dart';
 import 'services/traffic_reporter.dart';
 import 'services/global_error_handler.dart';
 import 'pages/file_page.dart';
+import 'config/api_config.dart';
 
 import 'services/proxy/baidu_proxy_service.dart';
 
@@ -154,13 +155,13 @@ void main(List<String> args) async {
         print("=== [main] 成功读取本地卡密，初始化流量统计服务 ===");
 
         final reporter = TrafficReporter(
-          serverUrl: "https://bd-pan.mtd.dpdns.org",
+          serverUrl: ApiConfig.baseUrl,
           cardCode: currentCardCode,
         );
         reporter.checkAndReport();
 
         DownloadManager.instance.updateTrafficReporter(
-          serverUrl: "https://bd-pan.mtd.dpdns.org",
+          serverUrl: ApiConfig.baseUrl,
           cardCode: currentCardCode,
         );
       } else {
