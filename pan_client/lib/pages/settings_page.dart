@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -6,6 +5,7 @@ import 'package:path/path.dart' as p;
 
 import '../settings/settings_manager.dart';
 import '../download/download_manager.dart';
+import '../services/proxy/baidu_proxy_engine.dart';
 import 'login_page.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -18,22 +18,187 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   final _settings = SettingsManager.instance;
 
+  /// 防止用户连续操作时重复提交设置。
+  bool _savingProxyIp = false;
+
+  static const _titleStyle = TextStyle(
+    fontSize: 15,
+    fontWeight: FontWeight.w500,
+    height: 1.35,
+  );
+
+  static TextStyle _subtitleStyle(BuildContext context) => TextStyle(
+        fontSize: 12.5,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+        height: 1.35,
+      );
+
+  /// 选择或修改下载目录。
+  ///
+  /// Android、Windows、macOS、Linux 都使用系统目录选择器；
+  /// 选择成功后会保存路径，并标记首次目录选择已经完成。
   Future<void> _pickDirectory() async {
-    String? selectedDirectory = await FilePicker.platform.getDirectoryPath();
-    if (selectedDirectory != null) {
+    try {
+      final selectedDirectory =
+          await FilePicker.platform.getDirectoryPath(
+        dialogTitle: '选择下载保存目录',
+      );
+
+      // 用户取消时，不修改当前设置。
+      if (selectedDirectory == null || selectedDirectory.trim().isEmpty) {
+        return;
+      }
+
       await _settings.setDownloadPath(selectedDirectory);
+
+      if (!mounted) return;
+
       setState(() {});
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('下载保存目录已更新'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('选择下载目录失败：$e'),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
   }
 
-  /// 退出登录逻辑
+  /// 修改百度代理 IP。
+  Future<void> _changeProxyIp(int? index) async {
+    if (index == null || _savingProxyIp) return;
+
+    if (index == _settings.baiduProxyIpIndex) return;
+
+    setState(() {
+      _savingProxyIp = true;
+    });
+
+    try {
+      await _settings.setBaiduProxyIpIndex(index);
+
+      if (!mounted) return;
+
+      setState(() {});
+
+      // final message = index == 0
+      //     ? '已切换到自动选择百度代理 IP'
+      //     : '已切换到节点 ${index.toString().padLeft(2, '0')}：'
+      //         '${BaiduProxyEngine.baiduProxyIpPool[index - 1]}';
+    final message = index == 0
+        ? '已切换到自动选择路线'
+        : '已切换到路线 ${index.toString().padLeft(2, '0')}';
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('$message，暂停再继续下载后生效'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('保存代理 IP 设置失败：$e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _savingProxyIp = false;
+        });
+      }
+    }
+  }
+
+  /// 统一包装右侧下拉框，提升视觉一致性和点击手感。
+  Widget _buildDropdownContainer({required Widget child}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        border: Border.all(color: Colors.grey.shade300),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: child,
+      ),
+    );
+  }
+
+  /// 构建百度代理 IP 下拉菜单。
+/// 构建路线下拉菜单（仅显示数字编号，不显示 IP）。
+  Widget _buildProxyIpSetting(BuildContext context) {
+    final ipPool = BaiduProxyEngine.baiduProxyIpPool;
+    final selectedIndex = _settings.baiduProxyIpIndex;
+    final formattedIndex = selectedIndex.toString().padLeft(2, '0');
+
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+      title: const Text('路线', style: _titleStyle),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text(
+          selectedIndex == 0 ? '当前模式：自动选择' : '当前路线：$formattedIndex',
+          style: _subtitleStyle(context),
+        ),
+      ),
+      trailing: _savingProxyIp
+          ? const SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : _buildDropdownContainer(
+              child: DropdownButton<int>(
+                value: selectedIndex,
+                borderRadius: BorderRadius.circular(10),
+                hint: const Text('选择'),
+                items: [
+                  const DropdownMenuItem<int>(
+                    value: 0,
+                    child: Text('自动模式', style: TextStyle(fontSize: 13.5)),
+                  ),
+                  ...List.generate(
+                    ipPool.length,
+                    (index) {
+                      final nodeIndex = index + 1;
+                      return DropdownMenuItem<int>(
+                        value: nodeIndex,
+                        child: Text(
+                          nodeIndex.toString().padLeft(2, '0'),
+                          style: const TextStyle(fontSize: 13.5),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+                onChanged: _changeProxyIp,
+              ),
+            ),
+    );
+  }
+
+  /// 退出登录。
   Future<void> _logout() async {
-    // 1. 弹出二次确认弹窗
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('提示'),
-        content: const Text('确定要退出当前登录并清除卡密吗？退出后将暂停所有下载任务。'),
+        content: const Text(
+          '确定要退出当前登录并清除卡密吗？'
+          '退出后将暂停所有下载任务。',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -41,7 +206,10 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('退出', style: TextStyle(color: Colors.red)),
+            child: const Text(
+              '退出',
+              style: TextStyle(color: Colors.red),
+            ),
           ),
         ],
       ),
@@ -49,19 +217,18 @@ class _SettingsPageState extends State<SettingsPage> {
 
     if (confirm != true) return;
 
-    // 2. 核心修复：退出前暂停所有正在下载和等待中的任务
     await DownloadManager.instance.pauseAll();
 
-    // 3. 清除本地卡密缓存
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('saved_card_code');
 
     if (!mounted) return;
 
-    // 4. 清空页面栈并返回登录页
     Navigator.pushAndRemoveUntil(
       context,
-      MaterialPageRoute(builder: (_) => const LoginPage()),
+      MaterialPageRoute(
+        builder: (_) => const LoginPage(),
+      ),
       (route) => false,
     );
   }
@@ -69,98 +236,152 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('下载设置')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-    ListTile(
-      title: const Text('默认保存路径'),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 4),
-          Text(
-            p.join(_settings.downloadPath, "我的文件"),
-            style: const TextStyle(fontWeight: FontWeight.w500),
-          ),
-          if (Platform.isAndroid || Platform.isIOS) ...[
-            const SizedBox(height: 2),
-            Text(
-              'Download/我的文件',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-            ),
-          ],
-        ],
+      appBar: AppBar(
+        title: const Text('下载设置'),
       ),
-      trailing: (Platform.isAndroid || Platform.isIOS)
-          ? const Icon(Icons.lock_outline, color: Colors.grey)
-          : const Icon(Icons.folder_open),
-      // 点击逻辑处理：移动端弹窗/提示，桌面端选择路径
-      onTap: () {
-        if (Platform.isAndroid || Platform.isIOS) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('下载文件保存在路径  Download/我的文件'),
-              duration: Duration(seconds: 2),
-            ),
-          );
-        } else {
-          _pickDirectory();
-        }
-      },
-    ),
-          const Divider(),
+      body: ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        children: [
+          // ==============================
+          // 下载保存路径
+          // ==============================
           ListTile(
-            title: const Text('同时下载任务数'),
-            subtitle: Text('${_settings.maxConcurrent} 个任务'),
-            trailing: DropdownButton<int>(
-              value: _settings.maxConcurrent,
-              items: [1, 2, 3]
-                  .map((e) => DropdownMenuItem(value: e, child: Text('$e')))
-                  .toList(),
-              onChanged: (val) async {
-                if (val != null) {
-                  await _settings.setMaxConcurrent(val);
-                  setState(() {});
-                }
-              },
-            ),
-          ),
-          ListTile(
-            title: const Text('单任务分段线程数'),
-            subtitle: Text('${_settings.threadsPerTask} 线程'),
-            trailing: DropdownButton<int>(
-              value: _settings.threadsPerTask,
-              items: [1, 2, 3]
-                  .map((e) => DropdownMenuItem(value: e, child: Text('$e')))
-                  .toList(),
-              onChanged: (val) async {
-                if (val != null) {
-                  await _settings.setThreadsPerTask(val);
-                  setState(() {});
-                }
-              },
-            ),
-          ),
-
-          const SizedBox(height: 40),
-
-          // 退出登录按钮
-          SizedBox(
-            width: double.infinity,
-            height: 45,
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red.shade50,
-                foregroundColor: Colors.red,
-                elevation: 0,
-                side: BorderSide(color: Colors.red.shade200),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+            title: const Text('默认保存路径', style: _titleStyle),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                // 下载器当前设置的基础目录，最终文件夹名称仍由下载逻辑处理。
+                p.join(_settings.downloadPath, '我的文件'),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
               ),
-              onPressed: _logout,
-              icon: const Icon(Icons.logout),
-              label: const Text(
-                '退出登录',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            trailing: const Icon(Icons.folder_open),
+            // 现在移动端也允许修改目录，与首次下载时的目录选择保持一致。
+            onTap: _pickDirectory,
+          ),
+
+          const Divider(height: 24),
+
+          // ==============================
+          // 百度代理 IP 节点
+          // ==============================
+          _buildProxyIpSetting(context),
+
+          const Divider(height: 24),
+
+          // ==============================
+          // 同时下载任务数
+          // ==============================
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+            title: const Text('同时下载任务数', style: _titleStyle),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                '${_settings.maxConcurrent} 个任务',
+                style: _subtitleStyle(context),
+              ),
+            ),
+            trailing: _buildDropdownContainer(
+              child: DropdownButton<int>(
+                value: _settings.maxConcurrent,
+                borderRadius: BorderRadius.circular(10),
+                items: [1, 2, 3]
+                    .map(
+                      (e) => DropdownMenuItem<int>(
+                        value: e,
+                        child: Text('$e'),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (val) async {
+                  if (val != null) {
+                    await _settings.setMaxConcurrent(val);
+                    if (mounted) {
+                      setState(() {});
+                    }
+                  }
+                },
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 8),
+
+          // ==============================
+          // 单任务分段线程数
+          // ==============================
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+            title: const Text('单任务分段线程数', style: _titleStyle),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                '${_settings.threadsPerTask} 线程',
+                style: _subtitleStyle(context),
+              ),
+            ),
+            trailing: _buildDropdownContainer(
+              child: DropdownButton<int>(
+                value: _settings.threadsPerTask,
+                borderRadius: BorderRadius.circular(10),
+                items: [1, 2, 3]
+                    .map(
+                      (e) => DropdownMenuItem<int>(
+                        value: e,
+                        child: Text('$e'),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (val) async {
+                  if (val != null) {
+                    await _settings.setThreadsPerTask(val);
+                    if (mounted) {
+                      setState(() {});
+                    }
+                  }
+                },
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 36),
+
+          // ==============================
+          // 退出登录
+          // ==============================
+          Align(
+            alignment: Alignment.center,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.red.shade50,
+                    foregroundColor: Colors.red,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      side: BorderSide(color: Colors.red.shade200),
+                    ),
+                  ),
+                  onPressed: _logout,
+                  icon: const Icon(Icons.logout, size: 18),
+                  label: const Text(
+                    '退出登录',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/user_api.dart';
@@ -10,6 +11,7 @@ import '../download/download_manager.dart';
 import '../models/download_task.dart';
 import '../models/file_model.dart';
 import '../models/file_response.dart';
+import '../settings/settings_manager.dart';
 import '../utils/download_helper.dart';
 import '../utils/event_bus.dart';
 import 'settings_page.dart';
@@ -79,6 +81,12 @@ class FilePageState extends State<FilePage>
 
   /// 是否正在执行批量下载
   bool _batchDownloading = false;
+
+  /// 当前正在进行的首次下载目录选择流程。
+  ///
+  /// 单文件下载和批量下载同时触发时，共用同一个 Future，
+  /// 避免连续点击导致系统目录选择器重复弹出。
+  Future<bool>? _downloadPathSelectionFuture;
 
   /// 已选中的文件 ID
   final Set<String> selectedIds = {};
@@ -640,10 +648,131 @@ class FilePageState extends State<FilePage>
 
 
   /// ============================================================
+  /// 首次下载目录选择
+  /// ============================================================
+
+  /// 确保下载目录已经由用户选择。
+  ///
+  /// 第一次下载时打开系统目录选择器；用户取消则返回 false，
+  /// 上层调用方必须停止创建下载任务。成功选择后会保存到设置中。
+  /// 后续下载直接复用已保存的目录，不再弹出选择器。
+  Future<bool> _ensureDownloadPathSelected() {
+    final settings = SettingsManager.instance;
+
+    // 目录已经选择且路径有效，无需再次打开选择器。
+    if (settings.hasSelectedDownloadPath &&
+        settings.downloadPath.trim().isNotEmpty) {
+      return Future<bool>.value(true);
+    }
+
+    // 如果另一个下载入口已经打开目录选择器，直接等待它的结果。
+    final pendingFuture = _downloadPathSelectionFuture;
+    if (pendingFuture != null) {
+      return pendingFuture;
+    }
+
+    // 创建并缓存本次选择流程，所有并发调用共用该 Future。
+    late final Future<bool> sharedFuture;
+    sharedFuture = _selectDownloadPath().whenComplete(() {
+      if (identical(_downloadPathSelectionFuture, sharedFuture)) {
+        _downloadPathSelectionFuture = null;
+      }
+    });
+    _downloadPathSelectionFuture = sharedFuture;
+
+    return sharedFuture;
+  }
+
+  /// 首次下载前先向用户说明需要设置下载目录。
+  ///
+  /// 用户点击“确认，选择目录”后，才打开系统文件管理器；
+  /// 用户取消说明对话框或系统目录选择器时，都不会创建下载任务。
+  Future<bool> _selectDownloadPath() async {
+    try {
+      // 第一步：先显示应用内说明对话框，不直接打开系统文件管理器。
+      final shouldChooseDirectory = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('需要选择下载路径'),
+          content: const Text(
+            '这是你第一次下载文件。为了保存下载内容，请先选择一个下载文件夹。\n\n'
+            '点击“确认”后将打开系统文件管理器，你可以选择文件保存的位置。',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('确认，选择路径'),
+            ),
+          ],
+        ),
+      );
+
+      // 用户取消说明对话框，直接终止本次下载。
+      if (shouldChooseDirectory != true || !mounted) {
+        return false;
+      }
+
+      // 第二步：用户明确确认后，再打开系统目录选择器。
+      final selectedDirectory =
+          await FilePicker.platform.getDirectoryPath(
+        dialogTitle: '选择下载保存文件夹',
+      );
+
+      // 用户关闭系统选择器或点击取消：不创建下载任务。
+      if (selectedDirectory == null || selectedDirectory.trim().isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('未选择下载目录，已取消本次下载'),
+              duration: Duration(seconds: 2),
+            ),
+          );
+        }
+        return false;
+      }
+
+      // setDownloadPath 会同时保存路径和“已完成首次选择”标记。
+      await SettingsManager.instance.setDownloadPath(selectedDirectory);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('下载保存目录已设置：$selectedDirectory'),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+
+      return true;
+    } catch (e) {
+      debugPrint('选择下载目录失败: $e');
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('选择下载目录失败：$e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+
+      return false;
+    }
+  }
+
+  /// ============================================================
   /// 单文件下载
   /// ============================================================
 
-  void _downloadSingleFile(FileModel file) {
+  Future<void> _downloadSingleFile(FileModel file) async {
+    // 第一次下载需要先选择目录；取消或失败时立即终止。
+    final pathReady = await _ensureDownloadPathSelected();
+    if (!pathReady || !mounted) return;
 
     DownloadHelper.handleStartDownload(
       context: context,
@@ -694,6 +823,12 @@ class FilePageState extends State<FilePage>
       return;
     }
 
+    // 批量下载同样必须先完成首次目录选择。
+    // 用户取消时保留当前选择状态，不进入批量下载流程。
+    final pathReady = await _ensureDownloadPathSelected();
+    if (!pathReady || !mounted) {
+      return;
+    }
 
     /// 固定当前选中项，避免后续状态变化影响任务
     final selectedSnapshot = Set<String>.from(selectedIds);

@@ -7,6 +7,7 @@ import '../download/download_manager.dart';
 import '../models/download_task.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'settings_page.dart';
 
 class DownloadPage extends StatefulWidget {
   const DownloadPage({Key? key}) : super(key: key);
@@ -247,6 +248,18 @@ class _DownloadPageState extends State<DownloadPage> with SingleTickerProviderSt
           ],
         ),
         actions: [
+          // 设置入口：点击跳转到现有设置页面
+          IconButton(
+            icon: const Icon(Icons.settings),
+            tooltip: '设置',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (context) => const SettingsPage(),
+                ),
+              );
+            },
+          ),
           IconButton(
             icon: Icon(_isSearching ? Icons.close : Icons.search),
             tooltip: _isSearching ? '关闭搜索' : '搜索任务',
