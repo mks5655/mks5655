@@ -718,9 +718,8 @@ class FilePageState extends State<FilePage>
       }
 
       // 第二步：用户明确确认后，再打开系统目录选择器。
-      final selectedDirectory =
-          await FilePicker.platform.getDirectoryPath(
-        dialogTitle: '选择下载保存文件夹',
+      final selectedDirectory = await FilePicker.getDirectoryPath(
+        dialogTitle: '选择保存位置',
       );
 
       // 用户关闭系统选择器或点击取消：不创建下载任务。

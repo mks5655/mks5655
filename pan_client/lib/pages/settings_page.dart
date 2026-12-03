@@ -39,8 +39,7 @@ class _SettingsPageState extends State<SettingsPage> {
   /// 选择成功后会保存路径，并标记首次目录选择已经完成。
   Future<void> _pickDirectory() async {
     try {
-      final selectedDirectory =
-          await FilePicker.platform.getDirectoryPath(
+      final selectedDirectory = await FilePicker.getDirectoryPath(
         dialogTitle: '选择下载保存目录',
       );
 
