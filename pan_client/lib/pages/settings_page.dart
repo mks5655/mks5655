@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -35,8 +37,10 @@ class _SettingsPageState extends State<SettingsPage> {
 
   /// 选择或修改下载目录。
   ///
-  /// Android、Windows、macOS、Linux 都使用系统目录选择器；
+  /// Windows、macOS、Linux 使用系统目录选择器；
   /// 选择成功后会保存路径，并标记首次目录选择已经完成。
+  ///
+  /// 安卓端不会调用此方法（设置项已禁用）。
   Future<void> _pickDirectory() async {
     try {
       final selectedDirectory = await FilePicker.getDirectoryPath(
@@ -89,10 +93,6 @@ class _SettingsPageState extends State<SettingsPage> {
 
       setState(() {});
 
-      // final message = index == 0
-      //     ? '已切换到自动选择百度代理 IP'
-      //     : '已切换到节点 ${index.toString().padLeft(2, '0')}：'
-      //         '${BaiduProxyEngine.baiduProxyIpPool[index - 1]}';
     final message = index == 0
         ? '已切换到自动选择路线'
         : '已切换到路线 ${index.toString().padLeft(2, '0')}';
@@ -135,8 +135,7 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  /// 构建百度代理 IP 下拉菜单。
-/// 构建路线下拉菜单（仅显示数字编号，不显示 IP）。
+  /// 构建路线下拉菜单（仅显示数字编号，不显示 IP）。
   Widget _buildProxyIpSetting(BuildContext context) {
     final ipPool = BaiduProxyEngine.baiduProxyIpPool;
     final selectedIndex = _settings.baiduProxyIpIndex;
@@ -234,6 +233,9 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
+    /// 安卓端不允许修改下载路径。
+    final bool isAndroid = Platform.isAndroid;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('下载设置'),
@@ -249,19 +251,37 @@ class _SettingsPageState extends State<SettingsPage> {
             title: const Text('默认保存路径', style: _titleStyle),
             subtitle: Padding(
               padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                // 下载器当前设置的基础目录，最终文件夹名称仍由下载逻辑处理。
-                p.join(_settings.downloadPath, '我的文件'),
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    // 下载器当前设置的基础目录，最终文件夹名称仍由下载逻辑处理。
+                    p.join(_settings.downloadPath, '我的文件'),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                  if (isAndroid) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      '安卓端使用系统默认下载目录，不可修改',
+                      style: _subtitleStyle(context),
+                    ),
+                  ],
+                ],
               ),
             ),
-            trailing: const Icon(Icons.folder_open),
-            // 现在移动端也允许修改目录，与首次下载时的目录选择保持一致。
-            onTap: _pickDirectory,
+            trailing: Icon(
+              isAndroid ? Icons.lock_outline : Icons.folder_open,
+              color: isAndroid
+                  ? Theme.of(context).colorScheme.onSurfaceVariant
+                  : null,
+            ),
+            // 安卓端禁用点击，避免打开系统目录选择器。
+            onTap: isAndroid ? null : _pickDirectory,
           ),
 
           const Divider(height: 24),
