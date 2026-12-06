@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -651,19 +652,55 @@ class FilePageState extends State<FilePage>
   /// 首次下载目录选择
   /// ============================================================
 
-  /// 确保下载目录已经由用户选择。
+  /// Android 默认下载目录。
   ///
-  /// 第一次下载时打开系统目录选择器；用户取消则返回 false，
-  /// 上层调用方必须停止创建下载任务。成功选择后会保存到设置中。
-  /// 后续下载直接复用已保存的目录，不再弹出选择器。
-  Future<bool> _ensureDownloadPathSelected() {
+  /// 仅在安卓端首次下载且用户未设置过下载路径时使用，
+  /// 避免在移动端弹出系统目录选择器。
+  String _androidDefaultDownloadPath() {
+    return '/storage/emulated/0/Download';
+  }
+
+  /// 确保下载目录已经准备好。
+  ///
+  /// 平台差异：
+  /// - Android：不弹任何对话框，直接使用默认下载目录并写入设置，
+  ///   后续下载直接复用，不会打扰用户。
+  /// - Windows / macOS 及其他平台：保持原有逻辑，首次下载时
+  ///   弹出说明对话框 + 系统目录选择器，用户取消则终止下载。
+  Future<bool> _ensureDownloadPathSelected() async {
     final settings = SettingsManager.instance;
 
-    // 目录已经选择且路径有效，无需再次打开选择器。
+    // 目录已经选择且路径有效，无需再次处理。
     if (settings.hasSelectedDownloadPath &&
         settings.downloadPath.trim().isNotEmpty) {
-      return Future<bool>.value(true);
+      return true;
     }
+
+    // ============================================================
+    // Android：直接使用默认下载目录，不弹任何提示
+    // ============================================================
+    if (Platform.isAndroid) {
+      try {
+        var defaultPath = settings.downloadPath.trim();
+        if (defaultPath.isEmpty) {
+          defaultPath = _androidDefaultDownloadPath();
+        }
+
+        // setDownloadPath 会同时保存路径和“已完成首次选择”标记，
+        // 保证后续下载不会再走这个分支。
+        await settings.setDownloadPath(defaultPath);
+
+        debugPrint('Android 使用默认下载路径: $defaultPath');
+        return true;
+      } catch (e) {
+        debugPrint('Android 设置默认下载路径失败: $e');
+        return false;
+      }
+    }
+
+    // ============================================================
+    // 非 Android 平台：保持原有交互
+    // ============================================================
 
     // 如果另一个下载入口已经打开目录选择器，直接等待它的结果。
     final pendingFuture = _downloadPathSelectionFuture;
@@ -687,6 +724,8 @@ class FilePageState extends State<FilePage>
   ///
   /// 用户点击“确认，选择目录”后，才打开系统文件管理器；
   /// 用户取消说明对话框或系统目录选择器时，都不会创建下载任务。
+  ///
+  /// 注意：此方法只在非 Android 平台调用。
   Future<bool> _selectDownloadPath() async {
     try {
       // 第一步：先显示应用内说明对话框，不直接打开系统文件管理器。
