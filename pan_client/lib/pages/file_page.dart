@@ -660,12 +660,24 @@ class FilePageState extends State<FilePage>
     return '/storage/emulated/0/Download';
   }
 
+  /// macOS 默认下载目录。
+  ///
+  /// 通过 HOME 环境变量拼接 Downloads，形如 /Users/xxx/Downloads。
+  String _macDefaultDownloadPath() {
+    final home = Platform.environment['HOME'] ?? '';
+    if (home.isEmpty) {
+      return '${Directory.current.path}/Downloads';
+    }
+    return '$home/Downloads';
+  }
+
   /// 确保下载目录已经准备好。
   ///
   /// 平台差异：
   /// - Android：不弹任何对话框，直接使用默认下载目录并写入设置，
   ///   后续下载直接复用，不会打扰用户。
-  /// - Windows / macOS 及其他平台：保持原有逻辑，首次下载时
+  /// - macOS：与 Android 相同，直接使用 ~/Downloads 作为默认目录。
+  /// - Windows 及其他平台：保持原有逻辑，首次下载时
   ///   弹出说明对话框 + 系统目录选择器，用户取消则终止下载。
   Future<bool> _ensureDownloadPathSelected() async {
     final settings = SettingsManager.instance;
@@ -677,29 +689,34 @@ class FilePageState extends State<FilePage>
     }
 
     // ============================================================
-    // Android：直接使用默认下载目录，不弹任何提示
+    // Android / macOS：直接使用默认下载目录，不弹任何提示
     // ============================================================
-    if (Platform.isAndroid) {
+    if (Platform.isAndroid || Platform.isMacOS) {
       try {
         var defaultPath = settings.downloadPath.trim();
         if (defaultPath.isEmpty) {
-          defaultPath = _androidDefaultDownloadPath();
+          defaultPath = Platform.isAndroid
+              ? _androidDefaultDownloadPath()
+              : _macDefaultDownloadPath();
         }
 
         // setDownloadPath 会同时保存路径和“已完成首次选择”标记，
         // 保证后续下载不会再走这个分支。
         await settings.setDownloadPath(defaultPath);
 
-        debugPrint('Android 使用默认下载路径: $defaultPath');
+        debugPrint(
+          '${Platform.isAndroid ? "Android" : "macOS"} '
+          '使用默认下载路径: $defaultPath',
+        );
         return true;
       } catch (e) {
-        debugPrint('Android 设置默认下载路径失败: $e');
+        debugPrint('设置默认下载路径失败: $e');
         return false;
       }
     }
 
     // ============================================================
-    // 非 Android 平台：保持原有交互
+    // Windows 及其他平台：保持原有交互
     // ============================================================
 
     // 如果另一个下载入口已经打开目录选择器，直接等待它的结果。
@@ -725,7 +742,7 @@ class FilePageState extends State<FilePage>
   /// 用户点击“确认，选择目录”后，才打开系统文件管理器；
   /// 用户取消说明对话框或系统目录选择器时，都不会创建下载任务。
   ///
-  /// 注意：此方法只在非 Android 平台调用。
+  /// 注意：此方法只在 Windows 及其他需要手动选择的平台调用。
   Future<bool> _selectDownloadPath() async {
     try {
       // 第一步：先显示应用内说明对话框，不直接打开系统文件管理器。
