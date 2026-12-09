@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../api/user_api.dart'; 
 import '../utils/check_share_valid.dart'; 
 import '../utils/event_bus.dart';
-import 'settings_page.dart';
 
 class TransferPage extends StatefulWidget {
   final String cardCode;
@@ -225,7 +224,6 @@ class _TransferPageState extends State<TransferPage>
       appBar: AppBar(
         title: const Text('添加分享链接'),
         actions: [
-
           IconButton(
             icon: _isLoading
                 ? const SizedBox(
@@ -239,18 +237,6 @@ class _TransferPageState extends State<TransferPage>
                 : const Icon(Icons.refresh),
             tooltip: '刷新',
             onPressed: _isLoading ? null : () => _loadData(isRefresh: true),
-          ),
-            // 设置入口：跳转到下载设置页面
-          IconButton(
-            icon: const Icon(Icons.settings),
-            tooltip: '设置',
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => const SettingsPage(),
-                ),
-              );
-            },
           ),
         ],
       ),
@@ -415,13 +401,13 @@ class _TransferPageState extends State<TransferPage>
             const Divider(height: 24),
             _buildInstructionStep(
               number: '1',
-              title: '添加分享链接，点击右下角 “添加新链接” 按钮添加 你要下载的文件的分享链接',
+              title: '添加分享链接，如：https://pan...../s/.....?pwd=5688，提取码为：5688（填你实际的提取码）',
               content: '粘贴任意包含链接与提取码的完整文案，提交时会自动去除杂质。',
             ),
             const SizedBox(height: 16),
             _buildInstructionStep(
               number: '2',
-              title: '添加成功后，会跳转到文件页面，选择文件下载',
+              title: '添加成功后，去文件页面刷新，选择文件下载',
               content: '点击首页右上角刷新文件列表，选择文件下载',
             ),
             const SizedBox(height: 16),
@@ -433,7 +419,7 @@ class _TransferPageState extends State<TransferPage>
             const SizedBox(height: 16),
             _buildInstructionStep(
               number: '4',
-              title: '已经添加的下载任务无法重复添加，在软件内删除该下载任务才能添加下载任务',
+              title: '文件下载说明',
               content: '已经添加的下载任务无法重复添加，在软件内删除该下载任务才能添加下载任务',
             ),
           ],

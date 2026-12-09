@@ -38,7 +38,7 @@ dependencies:
 
   path_provider: ^2.1.5
 
-  file_picker: ^12.1.1
+  file_picker: ^10.3.10
   http: ^1.2.0 # 添加这一行
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
@@ -49,7 +49,7 @@ dependencies:
   # disable_battery_optimization: ^1.1.2  # 阴道关闭电池优化
 
   crypto: ^3.0.3
-  package_info_plus: ^10.2.2 # 用于获取本地 App 版本
+  package_info_plus: ^9.0.1 # 用于获取本地 App 版本
   url_launcher: ^6.3.2      # 用于跳转浏览器下载更新
   http_certificate_pinning: ^3.0.2
 
@@ -61,7 +61,7 @@ msix_config:
   publisher_display_name: PClient
   identity_name: PClient.acloud
   publisher: CN=6713CE40-524D-424E-A6CC-F3499C189B2D
-  msix_version: 1.0.1.0
+  msix_version: 1.0.0.0
   logo_path: assets/icon/pcloud.png
   architecture: x64
   capabilities: internetClient
