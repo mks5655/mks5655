@@ -19,7 +19,8 @@ class _SettingsPageState extends State<SettingsPage> {
   final _settings = SettingsManager.instance;
 
   Future<void> _pickDirectory() async {
-    String? selectedDirectory = await FilePicker.platform.getDirectoryPath();
+    String? selectedDirectory = await FilePicker.getDirectoryPath();
+    // String? selectedDirectory = await FilePicker.platform.getDirectoryPath();
     if (selectedDirectory != null) {
       await _settings.setDownloadPath(selectedDirectory);
       setState(() {});
