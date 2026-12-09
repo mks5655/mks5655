@@ -691,7 +691,7 @@ class FilePageState extends State<FilePage>
     // ============================================================
     // Android / macOS：直接使用默认下载目录，不弹任何提示  Platform.isMacOS
     // ============================================================
-    if (Platform.isAndroid) {
+    if (Platform.isAndroid  || Platform.isMacOS) {
       try {
         var defaultPath = settings.downloadPath.trim();
         if (defaultPath.isEmpty) {
