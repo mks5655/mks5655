@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import '../models/download_task.dart';
 import '../api/dio_client.dart';
 import '../services/traffic_reporter.dart';
+import 'global_rate_limiter.dart';
 
 class DownloadEngine {
   final Dio _dio = DioClient().downloadDio;
@@ -181,10 +182,6 @@ class DownloadEngine {
         final completer = Completer<void>();
         int lastProgressUpdateTime = 0;
 
-        const int bytesPerSecondLimit = 11 * 1024 * 1024;
-        final Stopwatch rateLimitStopwatch = Stopwatch()..start();
-        int totalDownloadedInSession = 0;
-
         Future<void> cleanupAndCancel() async {
           if (!completer.isCompleted) {
             await subscription?.cancel();
@@ -227,16 +224,11 @@ class DownloadEngine {
 
               sink?.add(chunk);
 
-              totalDownloadedInSession += chunk.length;
               downloadedBytes += chunk.length;
               task.downloaded = downloadedBytes;
 
-              final expectedMs = (totalDownloadedInSession / bytesPerSecondLimit * 1000).round();
-              final actualMs = rateLimitStopwatch.elapsedMilliseconds;
-              final sleepMs = expectedMs - actualMs;
-              if (sleepMs > 5) {
-                await Future.delayed(Duration(milliseconds: sleepMs));
-              }
+              // 全局限速：所有下载任务共享同一令牌桶，聚合速度不超过上限
+              await GlobalRateLimiter.instance.acquire(chunk.length);
 
               reporter?.addBytes(chunk.length);
 
